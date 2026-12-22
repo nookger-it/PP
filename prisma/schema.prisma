@@ -1,0 +1,359 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum RoleType {
+  STAFF
+  DUTY
+  MANAGER
+}
+
+enum TaskCategory {
+  MORNING
+  INTRADAY
+  MANAGER_ONLY
+}
+
+enum InputType {
+  STANDARD
+  TEMPERATURE_GRID
+  SMELL_CHECK
+  TIME_LOG
+  SAFE_COUNT
+}
+
+enum WorkStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  WAITING_REVIEW
+  COMPLETED
+}
+
+enum InspectionResult {
+  UNCHECKED
+  PASSED
+  ISSUE_FOUND
+  CANNOT_INSPECT
+  NOT_APPLICABLE
+}
+
+enum IssueStatus {
+  PENDING_FIX
+  FIXING
+  WAITING_RECHECK
+  CLOSED
+}
+
+enum SafeCountStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum NotificationType {
+  ASSIGNED
+  DUE_SOON
+  OVERDUE
+  WAITING_REVIEW
+  TEMP_OUT_OF_RANGE
+  OPEN_ISSUE
+}
+
+model Department {
+  id               String                     @id @default(cuid())
+  code             String                     @unique
+  name             String
+  color            String                     @default("#0f766e")
+  sortOrder        Int                        @default(0)
+  users            User[]
+  inspectionPoints InspectionPoint[]
+  templateSubItems ChecklistTemplateSubItem[]
+  dailyTasks       DailyTask[]
+  issues           Issue[]
+}
+
+model User {
+  id                  String               @id @default(cuid())
+  name                String
+  employeeCode        String               @unique
+  pin                 String
+  roles               RoleType[]
+  departmentId        String?
+  department          Department?          @relation(fields: [departmentId], references: [id])
+  isActive            Boolean              @default(true)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  dutyRuns            DailyRun[]           @relation("DutyUser")
+  actingDutyRuns      DailyRun[]           @relation("ActingDutyUser")
+  assignedTasks       DailyTask[]          @relation("TaskAssignee")
+  submittedTasks      DailyTask[]          @relation("TaskSubmittedBy")
+  inspectedTasks      DailyTask[]          @relation("TaskInspectedBy")
+  inspectionLogs      InspectionLog[]
+  tempRecorded        TemperatureReading[] @relation("TempRecordedBy")
+  tempAssigned        TemperatureReading[] @relation("TempAssignee")
+  issuesReported      Issue[]              @relation("IssueReporter")
+  issuesAssigned      Issue[]              @relation("IssueAssignee")
+  issuesClosed        Issue[]              @relation("IssueCloser")
+  issueLogs           IssueLog[]
+  handoversFrom       Handover[]           @relation("HandoverFrom")
+  handoversTo         Handover[]           @relation("HandoverTo")
+  safeCountsManaged   SafeCountLog[]       @relation("SafeManager")
+  safeCountsCovering  SafeCountLog[]       @relation("SafeActingDuty")
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+}
+
+model InspectionPoint {
+  id           String               @id @default(cuid())
+  departmentId String
+  department   Department           @relation(fields: [departmentId], references: [id])
+  code         String               @unique
+  name         String
+  pointType    String               @default("MEAT_TABLE")
+  minTemp      Float?
+  maxTemp      Float?
+  sopNote      String?
+  sortOrder    Int                  @default(0)
+  isActive     Boolean              @default(true)
+  readings     TemperatureReading[]
+}
+
+model ChecklistTemplate {
+  id                  String                     @id @default(cuid())
+  code                String                     @unique
+  title               String
+  description         String?
+  category            TaskCategory               @default(MORNING)
+  inputType           InputType                  @default(STANDARD)
+  targetTimeStr       String?
+  requiresReview      Boolean                    @default(true)
+  allowMultipleRounds Boolean                    @default(false)
+  sortOrder           Int                        @default(0)
+  isActive            Boolean                    @default(true)
+  subItems            ChecklistTemplateSubItem[]
+  dailyTasks          DailyTask[]
+}
+
+model ChecklistTemplateSubItem {
+  id           String            @id @default(cuid())
+  templateId   String
+  template     ChecklistTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  label        String
+  departmentId String?
+  department   Department?       @relation(fields: [departmentId], references: [id])
+  sortOrder    Int               @default(0)
+  isActive     Boolean           @default(true)
+}
+
+model DailyRun {
+  id               String               @id @default(cuid())
+  runDate          String               @unique
+  dutyUserId       String?
+  dutyUser         User?                @relation("DutyUser", fields: [dutyUserId], references: [id])
+  actingDutyUserId String?
+  actingDutyUser   User?                @relation("ActingDutyUser", fields: [actingDutyUserId], references: [id])
+  notes            String?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  tasks            DailyTask[]
+  tempReadings     TemperatureReading[]
+  issues           Issue[]
+  handovers        Handover[]
+  safeCountLogs    SafeCountLog[]
+}
+
+model DailyTask {
+  id                 String             @id @default(cuid())
+  dailyRunId         String
+  dailyRun           DailyRun           @relation(fields: [dailyRunId], references: [id], onDelete: Cascade)
+  templateId         String?
+  template           ChecklistTemplate? @relation(fields: [templateId], references: [id])
+  parentTitle        String
+  title              String
+  description        String?
+  departmentId       String?
+  department         Department?        @relation(fields: [departmentId], references: [id])
+  locationLabel      String?
+  category           TaskCategory       @default(MORNING)
+  inputType          InputType          @default(STANDARD)
+  roundNumber        Int                @default(1)
+  isAdHoc            Boolean            @default(false)
+  requiresReview     Boolean            @default(true)
+  assigneeId         String?
+  assignee           User?              @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  targetTimeStr      String?
+  workStatus         WorkStatus         @default(NOT_STARTED)
+  inspectionResult   InspectionResult   @default(UNCHECKED)
+  reason             String?
+  staffNote          String?
+  evidencePhoto      String?
+  staffSubmittedAt   DateTime?
+  staffSubmittedById String?
+  staffSubmittedBy   User?              @relation("TaskSubmittedBy", fields: [staffSubmittedById], references: [id])
+  inspectedAt        DateTime?
+  inspectedById      String?
+  inspectedBy        User?              @relation("TaskInspectedBy", fields: [inspectedById], references: [id])
+  sortOrder          Int                @default(0)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  inspectionLogs     InspectionLog[]
+  issues             Issue[]
+
+  @@index([dailyRunId, category])
+  @@index([dailyRunId, departmentId])
+}
+
+model InspectionLog {
+  id          String           @id @default(cuid())
+  dailyTaskId String
+  dailyTask   DailyTask        @relation(fields: [dailyTaskId], references: [id], onDelete: Cascade)
+  inspectorId String
+  inspector   User             @relation(fields: [inspectorId], references: [id])
+  result      InspectionResult
+  note        String?
+  photoUrl    String?
+  isRecheck   Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  @@index([dailyTaskId])
+}
+
+model TemperatureReading {
+  id              String          @id @default(cuid())
+  dailyRunId      String
+  dailyRun        DailyRun        @relation(fields: [dailyRunId], references: [id], onDelete: Cascade)
+  pointId         String
+  point           InspectionPoint @relation(fields: [pointId], references: [id], onDelete: Cascade)
+  tempCelsius     Float
+  minTempSnapshot Float?
+  maxTempSnapshot Float?
+  isOutOfRange    Boolean         @default(false)
+  isRecheck       Boolean         @default(false)
+  actionNote      String?
+  assigneeId      String?
+  assignee        User?           @relation("TempAssignee", fields: [assigneeId], references: [id])
+  recordedById    String
+  recordedBy      User            @relation("TempRecordedBy", fields: [recordedById], references: [id])
+  recordedAt      DateTime        @default(now())
+
+  issues          Issue[]
+
+  @@index([dailyRunId, pointId])
+}
+
+model Issue {
+  id                   String              @id @default(cuid())
+  dailyRunId           String
+  dailyRun             DailyRun            @relation(fields: [dailyRunId], references: [id], onDelete: Cascade)
+  dailyTaskId          String?
+  dailyTask            DailyTask?          @relation(fields: [dailyTaskId], references: [id])
+  temperatureReadingId String?
+  temperatureReading   TemperatureReading? @relation(fields: [temperatureReadingId], references: [id])
+  departmentId         String?
+  department           Department?         @relation(fields: [departmentId], references: [id])
+  locationNote         String
+  description          String
+  reportedById         String
+  reportedBy           User                @relation("IssueReporter", fields: [reportedById], references: [id])
+  reportedAt           DateTime            @default(now())
+  assigneeId           String?
+  assignee             User?               @relation("IssueAssignee", fields: [assigneeId], references: [id])
+  dueTimeStr           String?
+  status               IssueStatus         @default(PENDING_FIX)
+  beforePhoto          String?
+  afterPhoto           String?
+  fixNote              String?
+  fixedAt              DateTime?
+  closedById           String?
+  closedBy             User?               @relation("IssueCloser", fields: [closedById], references: [id])
+  closedAt             DateTime?
+  updatedAt            DateTime            @updatedAt
+
+  logs                 IssueLog[]
+
+  @@index([dailyRunId, status])
+}
+
+model IssueLog {
+  id        String      @id @default(cuid())
+  issueId   String
+  issue     Issue       @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  actorId   String
+  actor     User        @relation(fields: [actorId], references: [id])
+  status    IssueStatus
+  note      String?
+  photoUrl  String?
+  createdAt DateTime    @default(now())
+
+  @@index([issueId])
+}
+
+model Handover {
+  id                  String   @id @default(cuid())
+  dailyRunId          String
+  dailyRun            DailyRun @relation(fields: [dailyRunId], references: [id], onDelete: Cascade)
+  fromUserId          String
+  fromUser            User     @relation("HandoverFrom", fields: [fromUserId], references: [id])
+  toUserId            String
+  toUser              User     @relation("HandoverTo", fields: [toUserId], references: [id])
+  note                String
+  unfinishedTaskCount Int      @default(0)
+  openIssueCount      Int      @default(0)
+  createdAt           DateTime @default(now())
+
+  @@index([dailyRunId])
+}
+
+model SafeCountLog {
+  id               String          @id @default(cuid())
+  dailyRunId       String
+  dailyRun         DailyRun        @relation(fields: [dailyRunId], references: [id], onDelete: Cascade)
+  managerId        String
+  manager          User            @relation("SafeManager", fields: [managerId], references: [id])
+  actingDutyUserId String?
+  actingDutyUser   User?           @relation("SafeActingDuty", fields: [actingDutyUserId], references: [id])
+  status           SafeCountStatus @default(NOT_STARTED)
+  startedAt        DateTime?
+  completedAt      DateTime?
+  note             String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([dailyRunId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String?
+  user      User?            @relation(fields: [userId], references: [id])
+  type      NotificationType
+  title     String
+  message   String
+  linkUrl   String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  entityType String
+  entityId   String
+  action     String
+  summary    String
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+}

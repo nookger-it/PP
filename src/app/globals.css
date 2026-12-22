@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+:root {
+  --bg-surface: #f4f7f6;
+  --bg-card: #ffffff;
+  --ink-primary: #0f172a;
+  --ink-secondary: #475569;
+  --brand-primary: #0f766e;
+  --brand-primary-dark: #115e59;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+html,
+body {
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+}
+
+/* Prevent iOS Safari auto-zoom on form controls */
+@media (max-width: 1024px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Clean custom scrollbars for PC & Tablet split panes */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.safe-pb {
+  padding-bottom: calc(0.75rem + var(--safe-bottom));
+}
+
+.safe-pt {
+  padding-top: var(--safe-top);
+}
