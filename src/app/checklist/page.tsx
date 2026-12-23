@@ -135,6 +135,7 @@ function ChecklistContent() {
   const [actionMode, setActionMode] = useState<
     null | "ISSUE_FOUND" | "CANNOT_INSPECT" | "NOT_APPLICABLE" | "STAFF_SUBMIT"
   >(null);
+  const [dutyNote, setDutyNote] = useState("");
   const [formNote, setFormNote] = useState("");
   const [formLocation, setFormLocation] = useState("");
   const [formAssigneeId, setFormAssigneeId] = useState("");
@@ -189,6 +190,7 @@ function ChecklistContent() {
   const openTaskDetail = (task: TaskItem) => {
     setSelectedTaskId(task.id);
     setActionMode(null);
+    setDutyNote("");
     setFormNote("");
     setFormPhoto("");
     setFormLocation(task.locationLabel || task.title);
@@ -215,6 +217,7 @@ function ChecklistContent() {
       } else {
         showToast(successMsg);
         setActionMode(null);
+        setDutyNote("");
         setFormNote("");
         setFormPhoto("");
         await fetchTasks();
@@ -539,10 +542,21 @@ function ChecklistContent() {
 
             {/* Duty / Manager controls */}
             {canInspect && (
-              <div className="space-y-2 pt-2 border-t border-slate-100">
+              <div className="space-y-2.5 pt-2 border-t border-slate-100">
                 <div className="text-[11px] font-bold uppercase text-teal-700">
                   ตรวจงานและยืนยันผล (ดิวตี้)
                 </div>
+
+                <div>
+                  <textarea
+                    rows={2}
+                    value={dutyNote}
+                    onChange={(e) => setDutyNote(e.target.value)}
+                    placeholder="พิมพ์หมายเหตุการตรวจ (ไม่บังคับ) เช่น เรียบร้อยดี / สินค้าเต็มตู้ / บันทึกผล..."
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:border-teal-600 focus:outline-none px-3 py-2 text-sm"
+                  />
+                </div>
+
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -556,6 +570,7 @@ function ChecklistContent() {
                             task.inspectionResult === "CANNOT_INSPECT"
                               ? "RECHECK_PASS"
                               : "PASS",
+                          note: dutyNote.trim() || undefined,
                         },
                         "บันทึกตรวจผ่านเรียบร้อยแล้ว"
                       )
@@ -576,9 +591,12 @@ function ChecklistContent() {
                   <button
                     type="button"
                     disabled={busyId === task.id}
-                    onClick={() =>
-                      setActionMode(actionMode === "ISSUE_FOUND" ? null : "ISSUE_FOUND")
-                    }
+                    onClick={() => {
+                      if (actionMode !== "ISSUE_FOUND" && dutyNote.trim() && !formNote.trim()) {
+                        setFormNote(dutyNote.trim());
+                      }
+                      setActionMode(actionMode === "ISSUE_FOUND" ? null : "ISSUE_FOUND");
+                    }}
                     className="min-h-[48px] rounded-xl bg-rose-600 text-white font-bold text-sm flex items-center justify-center gap-1.5 hover:bg-rose-700 shadow-xs cursor-pointer"
                   >
                     <AlertTriangle className="w-4 h-4" />
@@ -588,9 +606,12 @@ function ChecklistContent() {
                   <button
                     type="button"
                     disabled={busyId === task.id}
-                    onClick={() =>
-                      setActionMode(actionMode === "CANNOT_INSPECT" ? null : "CANNOT_INSPECT")
-                    }
+                    onClick={() => {
+                      if (actionMode !== "CANNOT_INSPECT" && dutyNote.trim() && !formNote.trim()) {
+                        setFormNote(dutyNote.trim());
+                      }
+                      setActionMode(actionMode === "CANNOT_INSPECT" ? null : "CANNOT_INSPECT");
+                    }}
                     className="min-h-[42px] rounded-xl bg-orange-50 text-orange-800 border border-orange-200 font-semibold text-xs flex items-center justify-center gap-1.5 hover:bg-orange-100 cursor-pointer"
                   >
                     <Ban className="w-3.5 h-3.5" />
@@ -600,9 +621,12 @@ function ChecklistContent() {
                   <button
                     type="button"
                     disabled={busyId === task.id}
-                    onClick={() =>
-                      setActionMode(actionMode === "NOT_APPLICABLE" ? null : "NOT_APPLICABLE")
-                    }
+                    onClick={() => {
+                      if (actionMode !== "NOT_APPLICABLE" && dutyNote.trim() && !formNote.trim()) {
+                        setFormNote(dutyNote.trim());
+                      }
+                      setActionMode(actionMode === "NOT_APPLICABLE" ? null : "NOT_APPLICABLE");
+                    }}
                     className="min-h-[42px] rounded-xl bg-slate-100 text-slate-700 border border-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 hover:bg-slate-200 cursor-pointer"
                   >
                     <MinusCircle className="w-3.5 h-3.5" />
@@ -1087,6 +1111,13 @@ function ChecklistContent() {
                             <WorkStatusBadge status={task.workStatus} />
                             <InspectionResultBadge result={task.inspectionResult} />
                           </div>
+                          {task.inspectionLogs[0]?.note &&
+                            task.inspectionLogs[0].note !== "ตรวจผ่าน" &&
+                            task.inspectionLogs[0].note !== "ตรวจซ้ำผ่าน" && (
+                              <p className="text-xs text-slate-600 line-clamp-1 pt-0.5">
+                                หมายเหตุ: {task.inspectionLogs[0].note}
+                              </p>
+                            )}
                         </div>
 
                         {/* Quick 1-tap Pass Button for Duty right on the card/row */}
