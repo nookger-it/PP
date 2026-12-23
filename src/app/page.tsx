@@ -97,6 +97,39 @@ type DashboardData = {
     overdue: number;
     openIssues: number;
   }[];
+  morningTaskReport?: {
+    id: string;
+    title: string;
+    parentTitle: string;
+    departmentName: string | null;
+    workStatus: string;
+    inspectionResult: string;
+    inspectedAt: string | null;
+    latestNote: string | null;
+    reason: string | null;
+  }[];
+  intradayTaskReport?: {
+    id: string;
+    title: string;
+    parentTitle: string;
+    roundNumber: number;
+    departmentName: string | null;
+    workStatus: string;
+    inspectionResult: string;
+    inspectedAt: string | null;
+    latestNote: string | null;
+    reason: string | null;
+  }[];
+  allMeatTemps?: {
+    id: string;
+    sortOrder: number;
+    name: string;
+    minTemp: number | null;
+    maxTemp: number | null;
+    tempCelsius: number | null;
+    isOutOfRange: boolean;
+    recordedAt: string | null;
+  }[];
 };
 
 export default function DashboardPage() {
@@ -169,6 +202,17 @@ export default function DashboardPage() {
 
   const handleCopySummary = async () => {
     if (!data) return;
+
+    const statusIcon = (workStatus: string, result: string) => {
+      if (result === "PASSED") return "✅ ผ่าน";
+      if (result === "ISSUE_FOUND") return "🔴 พบปัญหา";
+      if (result === "CANNOT_INSPECT") return "⛔ ตรวจไม่ได้";
+      if (result === "NOT_APPLICABLE") return "➖ ไม่เกี่ยวข้อง";
+      if (workStatus === "WAITING_REVIEW") return "🟡 รอตรวจยืนยัน";
+      if (workStatus === "IN_PROGRESS") return "🔵 กำลังทำ";
+      return "⚪ ยังไม่ตรวจ";
+    };
+
     const lines = [
       `📋 สรุปดิวตี้แผนกอาหารสด (${formatThaiDate(data.run.runDate)})`,
       `ผู้ดูแล: ${data.run.dutyUser?.name ?? "-"}${data.run.actingDutyUser ? ` (ดูแลแทน: ${data.run.actingDutyUser.name})` : ""}`,
@@ -176,17 +220,80 @@ export default function DashboardPage() {
       `🌡️ อุณหภูมิ Meat: ตรวจแล้ว ${data.kpis.tempChecked}/${data.kpis.tempTotal} (ผิดเกณฑ์ ${data.kpis.tempOutOfRange})`,
       `🟡 รอตรวจยืนยัน: ${data.kpis.waitingReview} | 🔴 เกินเวลา: ${data.kpis.overdue} | ⚠️ ปัญหาค้าง: ${data.kpis.openIssues}`,
     ];
+
+    // 1. Morning checklist item breakdown
+    const morningList = data.morningTaskReport ?? [];
+    if (morningList.length > 0) {
+      lines.push("", `📝 รายการตรวจงานเช้า (${data.kpis.morningPassed}/${data.kpis.morningTotal}):`);
+      morningList.forEach((t, idx) => {
+        const st = statusIcon(t.workStatus, t.inspectionResult);
+        const timePart = t.inspectedAt ? ` (${formatThaiTime(t.inspectedAt)})` : "";
+        const customNote =
+          t.latestNote && t.latestNote !== "ตรวจผ่าน" && t.latestNote !== "ตรวจซ้ำผ่าน"
+            ? ` • หมายเหตุ: ${t.latestNote}`
+            : t.reason
+            ? ` • เหตุผล: ${t.reason}`
+            : "";
+        lines.push(`${idx + 1}. ${t.title} — ${st}${timePart}${customNote}`);
+      });
+    }
+
+    // 2. Intraday checklist item breakdown (if any)
+    const intradayList = data.intradayTaskReport ?? [];
+    if (intradayList.length > 0) {
+      lines.push("", `🔄 รายการงานระหว่างวัน (${intradayList.length} รายการ):`);
+      intradayList.forEach((t, idx) => {
+        const st = statusIcon(t.workStatus, t.inspectionResult);
+        const timePart = t.inspectedAt ? ` (${formatThaiTime(t.inspectedAt)})` : "";
+        const customNote =
+          t.latestNote && t.latestNote !== "ตรวจผ่าน" && t.latestNote !== "ตรวจซ้ำผ่าน"
+            ? ` • หมายเหตุ: ${t.latestNote}`
+            : "";
+        lines.push(`${idx + 1}. ${t.title} — ${st}${timePart}${customNote}`);
+      });
+    }
+
+    // 3. Per-cabinet Meat temperatures
+    const meatTemps = data.allMeatTemps ?? [];
+    if (meatTemps.length > 0) {
+      lines.push("", `🌡️ อุณหภูมิตู้ Meat (${data.kpis.tempChecked}/${data.kpis.tempTotal} ตู้):`);
+      meatTemps.forEach((p, idx) => {
+        const num = String(idx + 1).padStart(2, "0");
+        if (p.tempCelsius !== null) {
+          const badge = p.isOutOfRange ? "🔴 ผิดเกณฑ์" : "ปกติ";
+          lines.push(`${num}. ${p.name}: ${p.tempCelsius}°C (${badge})`);
+        } else {
+          lines.push(`${num}. ${p.name}: ยังไม่บันทึก`);
+        }
+      });
+    }
+
+    // 4. Open issues
     if (data.openIssues.length > 0) {
-      lines.push("", "⚠️ ปัญหาที่ยังไม่ปิด:");
-      data.openIssues.slice(0, 5).forEach((i, idx) => {
+      lines.push("", `⚠️ ปัญหาที่ยังไม่ปิด (${data.openIssues.length}):`);
+      data.openIssues.forEach((i, idx) => {
         lines.push(`${idx + 1}. ${i.locationNote}: ${i.description} (ผู้แก้: ${i.assignee?.name ?? "ยังไม่ระบุ"})`);
       });
     }
+
+    const reportText = lines.join("\n");
     try {
-      await navigator.clipboard.writeText(lines.join("\n"));
-      showToast("คัดลอกสรุปประจำวันแล้ว พร้อมวางส่งไลน์ได้ทันที");
+      await navigator.clipboard.writeText(reportText);
+      showToast("คัดลอกสรุปแบบละเอียดแล้ว พร้อมวางส่งไลน์ได้ทันที");
     } catch {
-      showToast("คัดลอกไม่สำเร็จ", "error");
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = reportText;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        showToast("คัดลอกสรุปแบบละเอียดแล้ว พร้อมวางส่งไลน์ได้ทันที");
+      } catch {
+        showToast("คัดลอกไม่สำเร็จ", "error");
+      }
     }
   };
 

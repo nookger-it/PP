@@ -39,6 +39,11 @@ export async function GET(request: NextRequest) {
         assignee: { select: { id: true, name: true, employeeCode: true } },
         inspectedBy: { select: { id: true, name: true } },
         issues: { where: { status: { not: IssueStatus.CLOSED } }, select: { id: true } },
+        inspectionLogs: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { note: true, createdAt: true },
+        },
       },
       orderBy: [{ sortOrder: "asc" }, { roundNumber: "asc" }, { createdAt: "asc" }],
     });
@@ -126,6 +131,54 @@ export async function GET(request: NextRequest) {
     const tempOutOfRangeList = activeMeatPoints
       .map((p) => latestByPoint.get(p.id))
       .filter((r): r is (typeof tempReadings)[number] => Boolean(r && r.isOutOfRange));
+
+    // Detailed per-cabinet Meat temperatures for LINE summary report
+    const allMeatTemps = activeMeatPoints.map((p) => {
+      const latest = latestByPoint.get(p.id) ?? null;
+      return {
+        id: p.id,
+        sortOrder: p.sortOrder,
+        name: p.name,
+        minTemp: p.minTemp,
+        maxTemp: p.maxTemp,
+        tempCelsius: latest ? latest.tempCelsius : null,
+        isOutOfRange: latest ? latest.isOutOfRange : false,
+        recordedAt: latest ? latest.recordedAt : null,
+      };
+    });
+
+    const formatReportTitle = (t: (typeof allTasks)[number]) => {
+      if (t.inputType === "TEMPERATURE_GRID") {
+        const base = t.title.replace(/โต๊ะ/g, "ตู้").replace(/\s*\(~?\d+\s*(โต๊ะ|ตู้)\)/g, "").trim();
+        return `${base} (${activeMeatPoints.length} ตู้)`;
+      }
+      return t.title;
+    };
+
+    const morningTaskReport = morningTasks.map((t) => ({
+      id: t.id,
+      title: formatReportTitle(t),
+      parentTitle: t.parentTitle,
+      departmentName: t.department?.name ?? null,
+      workStatus: t.workStatus,
+      inspectionResult: t.inspectionResult,
+      inspectedAt: t.inspectedAt,
+      latestNote: t.inspectionLogs[0]?.note ?? null,
+      reason: t.reason,
+    }));
+
+    const intradayTaskReport = intradayTasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      parentTitle: t.parentTitle,
+      roundNumber: t.roundNumber,
+      departmentName: t.department?.name ?? null,
+      workStatus: t.workStatus,
+      inspectionResult: t.inspectionResult,
+      inspectedAt: t.inspectedAt,
+      latestNote: t.inspectionLogs[0]?.note ?? null,
+      reason: t.reason,
+    }));
 
     // Open issues (include open issues from any date up to runDate so unresolved issues never vanish!)
     const openIssues = await prisma.issue.findMany({
@@ -220,6 +273,9 @@ export async function GET(request: NextRequest) {
       intradayRounds: Array.from(intradayMap.values()),
       openIssues: openIssues.slice(0, 15),
       deptSummary,
+      morningTaskReport,
+      intradayTaskReport,
+      allMeatTemps,
       unreadNotifications,
     });
   } catch (err) {
