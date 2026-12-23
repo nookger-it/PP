@@ -28,6 +28,7 @@ import { getNavItemsForRoles, type NavItemId } from "@/lib/navigation";
 import { formatThaiDate, formatThaiTime, getTodayBangkok } from "@/lib/date";
 import { LoginScreen } from "@/components/LoginScreen";
 import { RoleBadges } from "@/components/StatusBadges";
+import { InstallAppButton } from "@/components/InstallAppControl";
 
 type NotificationItem = {
   id: string;
@@ -185,13 +186,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 bg-slate-950/50 space-y-3">
+        <div className="p-4 border-t border-slate-800 bg-slate-950/50 space-y-2.5">
           <div>
             <div className="text-sm font-semibold text-white truncate">{user.name}</div>
             <div className="mt-1">
               <RoleBadges roles={user.roles} />
             </div>
           </div>
+          <InstallAppButton variant="sidebar" />
           <button
             type="button"
             onClick={logout}
@@ -282,7 +284,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-2.5 border-t border-slate-800">
+        <div className="p-2.5 border-t border-slate-800 space-y-1.5">
+          <InstallAppButton variant={tabletExpanded ? "tablet-expanded" : "tablet-rail"} />
           <button
             type="button"
             onClick={logout}
@@ -363,6 +366,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   กลับวันนี้
                 </button>
               )}
+
+              {/* Mobile Quick Install App button (auto-hidden when already fullscreen) */}
+              <InstallAppButton variant="header" />
 
               {/* Notifications Bell */}
               <button
@@ -507,16 +513,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               })}
             </div>
 
-            <div className="p-3 border-t border-slate-100 flex items-center justify-between gap-2">
-              <RoleBadges roles={user.roles} />
-              <button
-                type="button"
-                onClick={logout}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold"
-              >
-                <LogOut className="w-4 h-4" />
-                สลับผู้ใช้งาน
-              </button>
+            <div className="p-3 border-t border-slate-100 space-y-2.5">
+              <InstallAppButton variant="mobile-drawer" />
+              <div className="flex items-center justify-between gap-2">
+                <RoleBadges roles={user.roles} />
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold"
+                >
+                  <LogOut className="w-4 h-4" />
+                  สลับผู้ใช้งาน
+                </button>
+              </div>
             </div>
           </div>
         </div>

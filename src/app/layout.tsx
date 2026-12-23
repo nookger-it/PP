@@ -3,6 +3,7 @@ import { Noto_Sans_Thai } from "next/font/google";
 import "./globals.css";
 import { AppProvider } from "@/components/AppContext";
 import { AppShell } from "@/components/AppShell";
+import { InstallAppProvider } from "@/components/InstallAppControl";
 
 const notoSansThai = Noto_Sans_Thai({
   subsets: ["thai", "latin"],
@@ -18,12 +19,15 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "default",
+    statusBarStyle: "black-translucent",
     title: "Fresh Duty",
   },
   icons: {
-    icon: "/icon.svg",
-    apple: "/icon.svg",
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
@@ -43,9 +47,11 @@ export default function RootLayout({
   return (
     <html lang="th" className={notoSansThai.variable}>
       <body className="font-[family-name:var(--font-thai)] antialiased min-h-[100dvh] bg-[#f4f7f6] text-slate-900">
-        <AppProvider>
-          <AppShell>{children}</AppShell>
-        </AppProvider>
+        <InstallAppProvider>
+          <AppProvider>
+            <AppShell>{children}</AppShell>
+          </AppProvider>
+        </InstallAppProvider>
       </body>
     </html>
   );
