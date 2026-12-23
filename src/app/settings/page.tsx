@@ -180,7 +180,11 @@ function SettingsContent() {
     });
     const data = await res.json();
     if (res.ok) {
-      showToast(`เพิ่มแผนก "${data.department.name}" เรียบร้อยแล้ว`);
+      const syncedMsg =
+        data.syncedTemplatesCount > 0
+          ? ` และซิงก์เข้าแม่แบบ Checklist แล้ว ${data.syncedTemplatesCount} งาน`
+          : "";
+      showToast(`เพิ่มแผนก "${data.department.name}" เรียบร้อยแล้ว${syncedMsg}`);
       if (inlineName) {
         setQuickDeptName("");
         setNewTplDeptIds((prev) => [...prev, data.department.id]);
@@ -191,6 +195,25 @@ function SettingsContent() {
       await Promise.all([fetchSettings(), refreshAuth()]);
     } else {
       showToast(data.error || "เพิ่มแผนกไม่สำเร็จ", "error");
+    }
+  };
+
+  const syncDepartmentsToTemplates = async () => {
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entity: "SYNC_DEPARTMENTS" }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      showToast(
+        data.addedCount > 0
+          ? `ซิงก์แผนกเข้าแม่แบบ Checklist แล้ว ${data.addedCount} จุด`
+          : "ทุกแผนกซิงก์เข้าแม่แบบ Checklist ครบถ้วนอยู่แล้ว"
+      );
+      await Promise.all([fetchSettings(), refreshAuth()]);
+    } else {
+      showToast("ซิงก์ไม่สำเร็จ", "error");
     }
   };
 
@@ -656,21 +679,33 @@ function SettingsContent() {
                 </button>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-slate-500 font-semibold">สีประจำแผนก:</span>
-              {DEPT_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setNewDeptColor(c)}
-                  className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
-                    newDeptColor === c ? "ring-2 ring-offset-2 ring-slate-900 scale-110" : ""
-                  }`}
-                  style={{ backgroundColor: c }}
-                  aria-label={`เลือกสี ${c}`}
-                />
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-slate-500 font-semibold">สีประจำแผนก:</span>
+                {DEPT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setNewDeptColor(c)}
+                    className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
+                      newDeptColor === c ? "ring-2 ring-offset-2 ring-slate-900 scale-110" : ""
+                    }`}
+                    style={{ backgroundColor: c }}
+                    aria-label={`เลือกสี ${c}`}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={syncDepartmentsToTemplates}
+                className="px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs font-bold hover:bg-sky-100 cursor-pointer"
+              >
+                ซิงก์ทุกแผนกเข้าแม่แบบ Checklist
+              </button>
             </div>
+            <p className="text-[11px] text-slate-500">
+              เมื่อเพิ่มหรือเปลี่ยนชื่อแผนก ระบบจะซิงก์เข้าแม่แบบงานทุกแผนก (ใส่ถุงขยะ, คุณภาพสินค้า, ความสะอาด, ตรวจกลิ่น) และอัปเดตตัวเลือกแผนกในทุกหน้าให้อัตโนมัติ
+            </p>
           </form>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">

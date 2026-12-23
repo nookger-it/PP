@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import type { RoleType } from "@prisma/client";
 import { getTodayBangkok } from "@/lib/date";
 
@@ -49,6 +50,7 @@ type AppContextValue = {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [user, setUser] = useState<UserDTO | null>(null);
   const [users, setUsers] = useState<UserDTO[]>([]);
   const [departments, setDepartments] = useState<DepartmentDTO[]>([]);
@@ -78,7 +80,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshAuth = useCallback(async () => {
     try {
-      const res = await fetch("/api/auth", { cache: "no-store" });
+      const res = await fetch(`/api/auth?_t=${Date.now()}`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setUser(data.user ?? null);
@@ -115,6 +117,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refreshAuth();
+  }, [refreshAuth, pathname]);
+
+  useEffect(() => {
+    const onFocus = () => {
+      refreshAuth();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [refreshAuth]);
 
   useEffect(() => {

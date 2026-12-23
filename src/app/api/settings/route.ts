@@ -3,6 +3,46 @@ import { prisma } from "@/lib/prisma";
 import { canInspect, getSessionUser, isManager } from "@/lib/auth";
 import { InputType, RoleType, TaskCategory } from "@prisma/client";
 
+export const dynamic = "force-dynamic";
+
+const ALL_DEPT_TEMPLATE_PREFIXES: Record<string, string> = {
+  T02_TRASH_BAG: "ใส่ถุงขยะ - ",
+  T10_QUALITY_ALL: "คุณภาพสินค้า - ",
+  T11_CLEANING: "ความสะอาด - ",
+  T13_SMELL_CHECK: "ตรวจกลิ่น - ",
+};
+
+function shortDeptLabel(name: string): string {
+  return name.replace(/\s*\([^)]*\)\s*/g, "").trim() || name.trim();
+}
+
+async function syncDepartmentToAllDeptTemplates(dept: { id: string; code: string; name: string }) {
+  if (dept.code === "COMMON") return 0;
+  const templates = await prisma.checklistTemplate.findMany({
+    where: { code: { in: Object.keys(ALL_DEPT_TEMPLATE_PREFIXES) } },
+    include: { subItems: { select: { departmentId: true, sortOrder: true } } },
+  });
+  let added = 0;
+  const displayName = shortDeptLabel(dept.name);
+  for (const tpl of templates) {
+    const exists = tpl.subItems.some((s) => s.departmentId === dept.id);
+    if (exists) continue;
+    const maxSort = tpl.subItems.reduce((m, s) => Math.max(m, s.sortOrder), 0);
+    const prefix = ALL_DEPT_TEMPLATE_PREFIXES[tpl.code] ?? `${tpl.title} - `;
+    await prisma.checklistTemplateSubItem.create({
+      data: {
+        templateId: tpl.id,
+        label: `${prefix}${displayName}`,
+        departmentId: dept.id,
+        sortOrder: maxSort + 1,
+        isActive: true,
+      },
+    });
+    added++;
+  }
+  return added;
+}
+
 export async function GET() {
   try {
     const user = await getSessionUser();
@@ -57,15 +97,28 @@ export async function POST(request: NextRequest) {
     const { entity } = body as { entity: string };
 
     // -------------------------------------------------------------------------
-    // 0. DEPARTMENT: Create or Update
+    // 0. DEPARTMENT: Create, Update (with auto-sync to all-dept templates), or Sync All
     // -------------------------------------------------------------------------
+    if (entity === "SYNC_DEPARTMENTS") {
+      const depts = await prisma.department.findMany({
+        where: { code: { not: "COMMON" } },
+        orderBy: { sortOrder: "asc" },
+      });
+      let totalAdded = 0;
+      for (const d of depts) {
+        totalAdded += await syncDepartmentToAllDeptTemplates(d);
+      }
+      return NextResponse.json({ ok: true, addedCount: totalAdded });
+    }
+
     if (entity === "DEPARTMENT") {
-      const { id, name, code, color, sortOrder } = body as {
+      const { id, name, code, color, sortOrder, syncToTemplates } = body as {
         id?: string;
         name: string;
         code?: string;
         color?: string;
         sortOrder?: number;
+        syncToTemplates?: boolean;
       };
 
       if (!name?.trim()) {
@@ -73,6 +126,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (id) {
+        const before = await prisma.department.findUnique({ where: { id } });
         const updated = await prisma.department.update({
           where: { id },
           data: {
@@ -81,6 +135,26 @@ export async function POST(request: NextRequest) {
             ...(sortOrder !== undefined ? { sortOrder: Number(sortOrder) } : {}),
           },
         });
+
+        // Auto-update sub-item labels if the department was renamed
+        if (before && before.name !== updated.name) {
+          const oldShort = shortDeptLabel(before.name);
+          const newShort = shortDeptLabel(updated.name);
+          if (oldShort !== newShort) {
+            const linkedSubs = await prisma.checklistTemplateSubItem.findMany({
+              where: { departmentId: id },
+            });
+            for (const sub of linkedSubs) {
+              if (sub.label.includes(oldShort)) {
+                await prisma.checklistTemplateSubItem.update({
+                  where: { id: sub.id },
+                  data: { label: sub.label.replace(oldShort, newShort) },
+                });
+              }
+            }
+          }
+        }
+
         return NextResponse.json({ department: updated });
       } else {
         const maxOrder = await prisma.department.aggregate({ _max: { sortOrder: true } });
@@ -105,7 +179,14 @@ export async function POST(request: NextRequest) {
             sortOrder: sortOrder ?? nextOrder,
           },
         });
-        return NextResponse.json({ department: created });
+
+        // Automatically add to all-department Checklist templates unless explicitly disabled
+        let syncedTemplatesCount = 0;
+        if (syncToTemplates !== false) {
+          syncedTemplatesCount = await syncDepartmentToAllDeptTemplates(created);
+        }
+
+        return NextResponse.json({ department: created, syncedTemplatesCount });
       }
     }
 
@@ -393,9 +474,8 @@ export async function DELETE(request: NextRequest) {
       }
 
       await prisma.user.updateMany({ where: { departmentId: id }, data: { departmentId: null } });
-      await prisma.checklistTemplateSubItem.updateMany({
+      await prisma.checklistTemplateSubItem.deleteMany({
         where: { departmentId: id },
-        data: { departmentId: null },
       });
       await prisma.dailyTask.updateMany({ where: { departmentId: id }, data: { departmentId: null } });
       await prisma.issue.updateMany({ where: { departmentId: id }, data: { departmentId: null } });

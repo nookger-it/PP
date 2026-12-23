@@ -4,6 +4,8 @@ import { getSessionUser } from "@/lib/auth";
 import { ensureDailyRun } from "@/lib/daily-run";
 import { IssueStatus, NotificationType } from "@prisma/client";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const user = await getSessionUser();

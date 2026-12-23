@@ -5,6 +5,8 @@ import { ensureDailyRun } from "@/lib/daily-run";
 import { isTaskOverdue } from "@/lib/date";
 import { InspectionResult, IssueStatus, TaskCategory, WorkStatus } from "@prisma/client";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     const user = await getSessionUser();

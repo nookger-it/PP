@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isManager } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     const user = await getSessionUser();
@@ -284,3 +286,4 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ error: "ไม่สามารถลบข้อมูลได้" }, { status: 500 });
   }
 }
+
