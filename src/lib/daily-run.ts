@@ -58,6 +58,9 @@ export async function ensureDailyRun(dateParam?: string | null) {
     });
 
     const pickDefaultAssignee = (deptId: string | null, category: TaskCategory) => {
+      if (staffByDept.length === 1) {
+        return staffByDept[0].id;
+      }
       if (category === TaskCategory.MANAGER_ONLY) {
         const mgr = staffByDept.find((u) => u.roles.includes(RoleType.MANAGER));
         return mgr?.id ?? null;

@@ -61,6 +61,7 @@ function SettingsContent() {
   const [newUserPin, setNewUserPin] = useState("");
   const [newUserDept, setNewUserDept] = useState("");
   const [newUserRoles, setNewUserRoles] = useState<RoleType[]>(["STAFF"]);
+  const [pinEdits, setPinEdits] = useState<Record<string, string>>({});
 
   const fetchSettings = useCallback(async () => {
     if (!canInspect) {
@@ -199,6 +200,32 @@ function SettingsContent() {
       showToast(`อัปเดตสิทธิ์ของ ${u.name} แล้ว`);
       fetchSettings();
       refreshAuth();
+    }
+  };
+
+  const updateUserPin = async (u: UserAdminDTO) => {
+    const pinVal = (pinEdits[u.id] ?? "").trim();
+    if (pinVal.length < 4) {
+      showToast("กรุณากรอกรหัส PIN อย่างน้อย 4 หลัก", "error");
+      return;
+    }
+    const res = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        entity: "USER",
+        id: u.id,
+        name: u.name,
+        departmentId: u.departmentId,
+        roles: u.roles,
+        pin: pinVal,
+      }),
+    });
+    if (res.ok) {
+      showToast(`เปลี่ยนรหัส PIN ของ ${u.name} เรียบร้อยแล้ว`);
+      setPinEdits((prev) => ({ ...prev, [u.id]: "" }));
+    } else {
+      showToast("เปลี่ยนรหัส PIN ไม่สำเร็จ", "error");
     }
   };
 
@@ -545,22 +572,46 @@ function SettingsContent() {
                   <RoleBadges roles={u.roles} />
                 </div>
                 {isManager && (
-                  <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 text-xs">
-                    <span className="text-slate-400">สลับสิทธิ์:</span>
-                    {(["STAFF", "DUTY", "MANAGER"] as RoleType[]).map((r) => (
+                  <div className="space-y-2 pt-2 border-t border-slate-100 text-xs">
+                    <div className="flex flex-wrap gap-2 items-center">
+                      <span className="text-slate-400">สลับสิทธิ์:</span>
+                      {(["STAFF", "DUTY", "MANAGER"] as RoleType[]).map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => toggleUserRole(u, r)}
+                          className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                            u.roles.includes(r)
+                              ? "bg-teal-50 border-teal-400 text-teal-800"
+                              : "bg-white border-slate-200 text-slate-400"
+                          }`}
+                        >
+                          {r === "STAFF" ? "พนักงาน" : r === "DUTY" ? "ดิวตี้" : "ผู้จัดการ"}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        value={pinEdits[u.id] ?? ""}
+                        onChange={(e) =>
+                          setPinEdits((prev) => ({
+                            ...prev,
+                            [u.id]: e.target.value.replace(/\D/g, "").slice(0, 6),
+                          }))
+                        }
+                        placeholder="ตั้ง PIN ใหม่ (4-6 หลัก)"
+                        className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                      />
                       <button
-                        key={r}
                         type="button"
-                        onClick={() => toggleUserRole(u, r)}
-                        className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer ${
-                          u.roles.includes(r)
-                            ? "bg-teal-50 border-teal-400 text-teal-800"
-                            : "bg-white border-slate-200 text-slate-400"
-                        }`}
+                        onClick={() => updateUserPin(u)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold hover:bg-slate-900 cursor-pointer shrink-0"
                       >
-                        {r === "STAFF" ? "พนักงาน" : r === "DUTY" ? "ดิวตี้" : "ผู้จัดการ"}
+                        เปลี่ยน PIN
                       </button>
-                    ))}
+                    </div>
                   </div>
                 )}
               </div>

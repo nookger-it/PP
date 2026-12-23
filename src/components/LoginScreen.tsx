@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ShieldCheck, Delete, LogIn, Smartphone, Tablet, Monitor } from "lucide-react";
 import { useApp, type UserDTO } from "@/components/AppContext";
 import { RoleBadges } from "@/components/StatusBadges";
@@ -11,6 +11,12 @@ export function LoginScreen() {
   const [pin, setPin] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!selectedUser && users.length === 1) {
+      setSelectedUser(users[0]);
+    }
+  }, [users, selectedUser]);
 
   const handleDigit = (d: string) => {
     if (pin.length >= 6) return;
@@ -111,7 +117,7 @@ export function LoginScreen() {
               <span className="inline-flex items-center gap-1"><Monitor className="w-3.5 h-3.5" /> PC</span>
             </div>
             <span className="text-teal-700 font-medium">
-              PIN ทดสอบ: ผจก. 1111 • ดิวตี้ 2222 • พนักงาน 3333–7777
+              เปลี่ยน PIN หรือเพิ่มผู้ใช้งานภายหลังได้ในหน้าตั้งค่า
             </span>
           </div>
         </div>

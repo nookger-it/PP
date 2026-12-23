@@ -25,56 +25,14 @@ async function main() {
     depts[d.code] = rec;
   }
 
-  // 2. Users (Default PINs for quick testing & switch on mobile/tablet/PC)
+  // 2. Single primary admin user (can add more staff anytime in Settings)
   const userDefs = [
     {
-      employeeCode: "MGR01",
-      name: "คุณวิชัย (ผู้จัดการ/ดิวตี้)",
+      employeeCode: "PP01",
+      name: "พอเพียง",
       pin: "1111",
       roles: [RoleType.MANAGER, RoleType.DUTY, RoleType.STAFF],
       departmentId: depts.COMMON.id,
-    },
-    {
-      employeeCode: "DTY01",
-      name: "คุณสมชาย (ดิวตี้)",
-      pin: "2222",
-      roles: [RoleType.DUTY, RoleType.STAFF],
-      departmentId: depts.COMMON.id,
-    },
-    {
-      employeeCode: "STF01",
-      name: "บอย (Meat)",
-      pin: "3333",
-      roles: [RoleType.STAFF],
-      departmentId: depts.MEAT.id,
-    },
-    {
-      employeeCode: "STF02",
-      name: "นุ่น (Seafood)",
-      pin: "4444",
-      roles: [RoleType.STAFF],
-      departmentId: depts.SEAFOOD.id,
-    },
-    {
-      employeeCode: "STF03",
-      name: "ต้น (Produce)",
-      pin: "5555",
-      roles: [RoleType.STAFF],
-      departmentId: depts.PRODUCE.id,
-    },
-    {
-      employeeCode: "STF04",
-      name: "เมย์ (Bakery)",
-      pin: "6666",
-      roles: [RoleType.STAFF],
-      departmentId: depts.BAKERY.id,
-    },
-    {
-      employeeCode: "STF05",
-      name: "แอน (Decila)",
-      pin: "7777",
-      roles: [RoleType.STAFF],
-      departmentId: depts.DECILA.id,
     },
   ];
 
