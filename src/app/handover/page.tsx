@@ -162,7 +162,7 @@ export default function HandoverPage() {
                   rows={3}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="เช่น ฝากตามซีนตะกร้า Meat รอบบ่าย และตรวจซ้ำโต๊ะ Meat 04 หลังช่างปรับตู้..."
+                  placeholder="เช่น ฝากตามซีนตะกร้า Meat รอบบ่าย และตรวจซ้ำตู้ Meat 04 หลังช่างปรับตู้..."
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>

@@ -147,7 +147,7 @@ function TemperatureContent() {
           <div>
             <h2 className="font-bold text-base md:text-lg text-slate-900 flex items-center gap-2">
               <Thermometer className="w-5 h-5 text-sky-600" />
-              ฟอร์มตรวจอุณหภูมิทุกโต๊ะ Meat (เรียงตามลำดับเดินตรวจจริง)
+              ฟอร์มตรวจอุณหภูมิทุกตู้ Meat (เรียงตามลำดับเดินตรวจจริง)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               ต้องกรอกค่าที่วัดจริงทุกวัน (ไม่ดึงค่าเมื่อวานอัตโนมัติ) • ตรวจซ้ำจะเก็บเป็นประวัติเพิ่มโดยไม่ลบค่าครั้งแรก
@@ -160,7 +160,7 @@ function TemperatureContent() {
               className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0"
             >
               <Settings className="w-4 h-4" />
-              ปรับจำนวน/ชื่อโต๊ะและเกณฑ์ °C
+              ปรับจำนวน/ชื่อตู้และเกณฑ์ °C
             </Link>
           )}
         </div>
@@ -227,7 +227,7 @@ function TemperatureContent() {
 
       {loading ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">
-          กำลังโหลดรายการโต๊ะ Meat...
+          กำลังโหลดรายการตู้ Meat...
         </div>
       ) : (
         <>
@@ -240,7 +240,7 @@ function TemperatureContent() {
               <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                 <tr>
                   <th className="py-3 px-3 text-left w-14">#</th>
-                  <th className="py-3 px-3 text-left">จุดตรวจ / โต๊ะ Meat</th>
+                  <th className="py-3 px-3 text-left">จุดตรวจ / ตู้ Meat</th>
                   <th className="py-3 px-3 text-left w-28">เกณฑ์ (°C)</th>
                   <th className="py-3 px-3 text-left w-44">ค่าล่าสุดวันนี้</th>
                   <th className="py-3 px-3 text-left w-40">กรอกค่าใหม่ / ตรวจซ้ำ</th>

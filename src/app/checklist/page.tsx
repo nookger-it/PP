@@ -19,6 +19,9 @@ import {
   Sparkles,
   User as UserIcon,
   History,
+  CalendarPlus,
+  CalendarDays,
+  Trash2,
 } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import {
@@ -26,7 +29,12 @@ import {
   WorkStatusBadge,
 } from "@/components/StatusBadges";
 import { PhotoUploader } from "@/components/PhotoUploader";
-import { formatThaiTime } from "@/lib/date";
+import {
+  DailyScheduleBuilder,
+  type BuilderTemplate,
+  type UpcomingDayInfo,
+} from "@/components/DailyScheduleBuilder";
+import { formatThaiTime, getTodayBangkok } from "@/lib/date";
 
 type TaskItem = {
   id: string;
@@ -75,6 +83,7 @@ function ChecklistContent() {
   const searchParams = useSearchParams();
   const {
     selectedDate,
+    setSelectedDate,
     departments,
     users,
     canInspect,
@@ -104,6 +113,18 @@ function ChecklistContent() {
     issueFound: 0,
   });
   const [intradayTemplates, setIntradayTemplates] = useState<IntradayTpl[]>([]);
+  const [builderTemplates, setBuilderTemplates] = useState<BuilderTemplate[]>([]);
+  const [upcomingSchedule, setUpcomingSchedule] = useState<UpcomingDayInfo[]>([]);
+  const [meatTempSummary, setMeatTempSummary] = useState<{
+    total: number;
+    checked: number;
+    outOfRange: number;
+  }>({ total: 0, checked: 0, outOfRange: 0 });
+  const [totalTasksInDay, setTotalTasksInDay] = useState<number>(0);
+  const [previousRunDate, setPreviousRunDate] = useState<string | null>(null);
+  const [builderMode, setBuilderMode] = useState<null | "TODAY" | "ADVANCE">(
+    searchParams.get("setup") === "1" ? "TODAY" : null
+  );
   const [loading, setLoading] = useState(true);
 
   // Selected task for Detail Panel (Tablet/PC Split View & Mobile Slide-up Sheet)
@@ -144,6 +165,11 @@ function ChecklistContent() {
         setTasks(data.tasks ?? []);
         setCounts(data.counts ?? counts);
         setIntradayTemplates(data.intradayTemplates ?? []);
+        setBuilderTemplates(data.templatesForBuilder ?? []);
+        setUpcomingSchedule(data.upcomingSchedule ?? []);
+        if (data.meatTempSummary) setMeatTempSummary(data.meatTempSummary);
+        setTotalTasksInDay(data.totalTasksInDay ?? 0);
+        setPreviousRunDate(data.previousRunDate ?? null);
         if (data.intradayTemplates?.length > 0 && !newTplId) {
           setNewTplId(data.intradayTemplates[0].id);
         }
@@ -191,6 +217,25 @@ function ChecklistContent() {
         setActionMode(null);
         setFormNote("");
         setFormPhoto("");
+        await fetchTasks();
+        refreshBadges();
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRemoveTaskFromDay = async (task: TaskItem) => {
+    setBusyId(task.id);
+    try {
+      const res = await fetch(`/api/tasks/${task.id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "นำรายการออกไม่สำเร็จ", "error");
+      } else {
+        showToast(`นำ "${task.title}" ออกจากตารางวันนี้แล้ว`);
+        setMobileSheetOpen(false);
+        if (selectedTaskId === task.id) setSelectedTaskId(null);
         await fetchTasks();
         refreshBadges();
       }
@@ -353,7 +398,7 @@ function ChecklistContent() {
             >
               <span className="inline-flex items-center gap-2">
                 <Thermometer className="w-5 h-5 text-sky-600" />
-                เปิดฟอร์มกรอกอุณหภูมิ Meat แยกรายโต๊ะ (~20 โต๊ะ)
+                เปิดฟอร์มกรอกอุณหภูมิ Meat แยกรายตู้ ({meatTempSummary.checked}/{meatTempSummary.total} ตู้)
               </span>
               <span>→</span>
             </Link>
@@ -611,7 +656,7 @@ function ChecklistContent() {
                   type="text"
                   value={formLocation}
                   onChange={(e) => setFormLocation(e.target.value)}
-                  placeholder="จุดที่พบปัญหา เช่น โต๊ะไก่สด / ตู้แช่เบเกอรี่ 1"
+                  placeholder="จุดที่พบปัญหา เช่น ตู้ไก่สด / ตู้แช่เบเกอรี่ 1"
                   className="w-full rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm"
                 />
                 <textarea
@@ -701,9 +746,22 @@ function ChecklistContent() {
 
           {/* Append-only Inspection History (Section 9) */}
           <div className="pt-3 border-t border-slate-200 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
-              <History className="w-4 h-4" />
-              ประวัติการตรวจและตรวจซ้ำ ({task.inspectionLogs.length})
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
+                <History className="w-4 h-4" />
+                ประวัติการตรวจและตรวจซ้ำ ({task.inspectionLogs.length})
+              </div>
+              {canInspect && task.openIssueCount === 0 && (
+                <button
+                  type="button"
+                  disabled={busyId === task.id}
+                  onClick={() => handleRemoveTaskFromDay(task)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-800 px-2 py-1 rounded-lg hover:bg-rose-50 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  นำออกจากตารางวันนี้
+                </button>
+              )}
             </div>
             {task.inspectionLogs.length === 0 ? (
               <p className="text-xs text-slate-400">ยังไม่มีประวัติการตรวจ</p>
@@ -776,9 +834,25 @@ function ChecklistContent() {
             ))}
           </div>
 
-          {/* Duty Actions: New Intraday Round / Ad-hoc Task */}
+          {/* Duty Actions: Daily Schedule Builder / Advance Schedule / New Intraday Round / Ad-hoc Task */}
           {canInspect && (
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setBuilderMode("TODAY")}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold hover:bg-teal-800 shadow-xs cursor-pointer"
+              >
+                <CalendarPlus className="w-4 h-4" />
+                จัดตารางวันนี้
+              </button>
+              <button
+                type="button"
+                onClick={() => setBuilderMode("ADVANCE")}
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 shadow-xs cursor-pointer"
+              >
+                <CalendarDays className="w-4 h-4" />
+                สร้างตารางล่วงหน้า
+              </button>
               <button
                 type="button"
                 onClick={() => setCreateModal("ROUND")}
@@ -798,6 +872,54 @@ function ChecklistContent() {
             </div>
           )}
         </div>
+
+        {/* Upcoming 7-Day Schedule Quick Bar (tap any day to view/plan advance schedules) */}
+        {upcomingSchedule.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pt-1 border-t border-slate-100">
+            <span className="text-[11px] font-bold text-slate-400 whitespace-nowrap mr-1">
+              ตาราง 7 วัน:
+            </span>
+            {upcomingSchedule.map((u, idx) => {
+              const isSelected = u.date === selectedDate;
+              const todayStr = getTodayBangkok();
+              const label =
+                u.date === todayStr
+                  ? "วันนี้"
+                  : idx === 1
+                  ? "พรุ่งนี้"
+                  : new Intl.DateTimeFormat("th-TH", {
+                      timeZone: "Asia/Bangkok",
+                      weekday: "short",
+                      day: "numeric",
+                    }).format(new Date(`${u.date}T12:00:00Z`));
+              return (
+                <button
+                  key={u.date}
+                  type="button"
+                  onClick={() => setSelectedDate(u.date)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors cursor-pointer ${
+                    isSelected
+                      ? "bg-teal-700 text-white border-teal-700"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span
+                    className={`px-1.5 rounded-full text-[10px] font-bold ${
+                      isSelected
+                        ? "bg-white/20 text-white"
+                        : u.taskCount > 0
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-slate-200 text-slate-500"
+                    }`}
+                  >
+                    {u.taskCount > 0 ? u.taskCount : "ว่าง"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Search + Department Filter */}
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
@@ -852,12 +974,32 @@ function ChecklistContent() {
       </div>
 
       {/* =====================================================================
-          ADAPTIVE MASTER-DETAIL LAYOUT:
-          - Mobile (< 768px): Full-width cards + tap opens Slide-up Bottom Sheet
-          - Tablet (md..xl): 5/7 Master-Detail Split View
-          - PC (>= xl): 7/5 High-Density List + Persistent Right Detail Inspector
+          EMPTY DAY STATE: Show Inline Daily Schedule Builder right away!
+          Otherwise show Adaptive Master-Detail Checklist Workspace
          ===================================================================== */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+      {!loading && totalTasksInDay === 0 && canInspect ? (
+        <DailyScheduleBuilder
+          selectedDate={selectedDate}
+          templates={builderTemplates}
+          departments={departments}
+          upcomingSchedule={upcomingSchedule}
+          previousRunDate={previousRunDate}
+          totalTasksInDay={totalTasksInDay}
+          isModal={false}
+          onBuilt={async (msg, builtDates) => {
+            showToast(msg);
+            if (builtDates && builtDates.length === 1 && builtDates[0] !== selectedDate) {
+              setSelectedDate(builtDates[0]);
+            } else {
+              await fetchTasks();
+            }
+            refreshBadges();
+          }}
+          onRefreshTemplates={fetchTasks}
+          onError={(msg) => showToast(msg, "error")}
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
         {/* Left Master List */}
         <div className="md:col-span-5 xl:col-span-7 space-y-3">
           {loading ? (
@@ -911,6 +1053,11 @@ function ChecklistContent() {
                             {task.isOverdue && (
                               <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">
                                 เกินเวลา {task.targetTimeStr}
+                              </span>
+                            )}
+                            {task.inputType === "TEMPERATURE_GRID" && (
+                              <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold">
+                                ตรวจแล้ว {meatTempSummary.checked}/{meatTempSummary.total} ตู้
                               </span>
                             )}
                             {task.openIssueCount > 0 && (
@@ -980,6 +1127,34 @@ function ChecklistContent() {
           {renderDetailPanel(selectedTask, false)}
         </div>
       </div>
+      )}
+
+      {/* Daily Schedule Builder Modal (for today OR multi-day advance scheduling) */}
+      {builderMode && canInspect && (
+        <DailyScheduleBuilder
+          selectedDate={selectedDate}
+          templates={builderTemplates}
+          departments={departments}
+          upcomingSchedule={upcomingSchedule}
+          previousRunDate={previousRunDate}
+          totalTasksInDay={totalTasksInDay}
+          initialAdvanceMode={builderMode === "ADVANCE"}
+          isModal={true}
+          onClose={() => setBuilderMode(null)}
+          onBuilt={async (msg, builtDates) => {
+            showToast(msg);
+            setBuilderMode(null);
+            if (builtDates && builtDates.length === 1 && builtDates[0] !== selectedDate) {
+              setSelectedDate(builtDates[0]);
+            } else {
+              await fetchTasks();
+            }
+            refreshBadges();
+          }}
+          onRefreshTemplates={fetchTasks}
+          onError={(msg) => showToast(msg, "error")}
+        />
+      )}
 
       {/* Mobile Slide-Up Bottom Sheet for Task Detail (< 768px) */}
       {mobileSheetOpen && selectedTask && (

@@ -323,3 +323,48 @@ export async function PATCH(
     return NextResponse.json({ error: "ไม่สามารถบันทึกผลตรวจได้" }, { status: 500 });
   }
 }
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await getSessionUser();
+    if (!user || !canInspect(user)) {
+      return NextResponse.json({ error: "เฉพาะดิวตี้หรือผู้จัดการเท่านั้นที่ลบรายการออกจากตารางวันนี้ได้" }, { status: 403 });
+    }
+
+    const { id } = await context.params;
+    const task = await prisma.dailyTask.findUnique({
+      where: { id },
+      include: { issues: { where: { status: { not: IssueStatus.CLOSED } }, select: { id: true } } },
+    });
+
+    if (!task) {
+      return NextResponse.json({ error: "ไม่พบรายการนี้" }, { status: 404 });
+    }
+    if (task.issues.length > 0) {
+      return NextResponse.json(
+        { error: "ไม่สามารถลบรายการที่มีปัญหาค้างยังไม่ปิดได้" },
+        { status: 400 }
+      );
+    }
+
+    await prisma.dailyTask.delete({ where: { id } });
+
+    await prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        entityType: "DailyTask",
+        entityId: id,
+        action: "REMOVE_FROM_DAY",
+        summary: `${user.name} นำรายการ "${task.title}" ออกจากตารางงานวันนี้`,
+      },
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("DELETE /api/tasks/[id] error:", err);
+    return NextResponse.json({ error: "ลบรายการไม่สำเร็จ" }, { status: 500 });
+  }
+}

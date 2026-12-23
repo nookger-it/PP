@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canInspect, getSessionUser, isManager } from "@/lib/auth";
-import { RoleType } from "@prisma/client";
+import { InputType, RoleType, TaskCategory } from "@prisma/client";
 
 export async function GET() {
   try {
@@ -20,7 +20,7 @@ export async function GET() {
         orderBy: { sortOrder: "asc" },
         include: {
           subItems: {
-            include: { department: { select: { id: true, name: true } } },
+            include: { department: { select: { id: true, name: true, color: true } } },
             orderBy: { sortOrder: "asc" },
           },
         },
@@ -56,6 +56,62 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { entity } = body as { entity: string };
 
+    // -------------------------------------------------------------------------
+    // 0. DEPARTMENT: Create or Update
+    // -------------------------------------------------------------------------
+    if (entity === "DEPARTMENT") {
+      const { id, name, code, color, sortOrder } = body as {
+        id?: string;
+        name: string;
+        code?: string;
+        color?: string;
+        sortOrder?: number;
+      };
+
+      if (!name?.trim()) {
+        return NextResponse.json({ error: "กรุณาระบุชื่อแผนก" }, { status: 400 });
+      }
+
+      if (id) {
+        const updated = await prisma.department.update({
+          where: { id },
+          data: {
+            name: name.trim(),
+            ...(color ? { color } : {}),
+            ...(sortOrder !== undefined ? { sortOrder: Number(sortOrder) } : {}),
+          },
+        });
+        return NextResponse.json({ department: updated });
+      } else {
+        const maxOrder = await prisma.department.aggregate({ _max: { sortOrder: true } });
+        const nextOrder = (maxOrder._max.sortOrder ?? 0) + 1;
+        const cleanCodeBase =
+          code?.trim().replace(/[^a-zA-Z0-9_-]/g, "").toUpperCase() ||
+          name
+            .trim()
+            .replace(/[^a-zA-Z0-9]/g, "")
+            .toUpperCase()
+            .slice(0, 10) ||
+          `DEPT_${String(nextOrder).padStart(2, "0")}`;
+
+        const exists = await prisma.department.findUnique({ where: { code: cleanCodeBase } });
+        const finalCode = exists ? `${cleanCodeBase}_${Date.now().toString().slice(-3)}` : cleanCodeBase;
+
+        const created = await prisma.department.create({
+          data: {
+            code: finalCode,
+            name: name.trim(),
+            color: color || "#0f766e",
+            sortOrder: sortOrder ?? nextOrder,
+          },
+        });
+        return NextResponse.json({ department: created });
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. POINT (Meat Temperature Tables): Create or Update
+    // -------------------------------------------------------------------------
     if (entity === "POINT") {
       const { id, code, name, minTemp, maxTemp, sopNote, sortOrder, isActive } = body as {
         id?: string;
@@ -67,6 +123,10 @@ export async function POST(request: NextRequest) {
         sortOrder?: number;
         isActive?: boolean;
       };
+
+      if (!name?.trim()) {
+        return NextResponse.json({ error: "กรุณาระบุชื่อตู้/จุดตรวจ" }, { status: 400 });
+      }
 
       const meatDept = await prisma.department.findUnique({ where: { code: "MEAT" } });
       if (!meatDept) {
@@ -87,18 +147,21 @@ export async function POST(request: NextRequest) {
         });
         return NextResponse.json({ point: updated });
       } else {
-        const count = await prisma.inspectionPoint.count({ where: { pointType: "MEAT_TABLE" } });
-        const nextNum = String(count + 1).padStart(2, "0");
+        const maxOrder = await prisma.inspectionPoint.aggregate({
+          where: { pointType: "MEAT_TABLE" },
+          _max: { sortOrder: true },
+        });
+        const nextOrder = (maxOrder._max.sortOrder ?? 0) + 1;
         const created = await prisma.inspectionPoint.create({
           data: {
             departmentId: meatDept.id,
-            code: (code?.trim() || `MEAT-${nextNum}-${Date.now().toString().slice(-3)}`).toUpperCase(),
+            code: (code?.trim() || `MEAT-${String(nextOrder).padStart(2, "0")}-${Date.now().toString().slice(-3)}`).toUpperCase(),
             name: name.trim(),
             pointType: "MEAT_TABLE",
             minTemp: minTemp ?? 0,
             maxTemp: maxTemp ?? 4,
             sopNote: sopNote?.trim() || null,
-            sortOrder: sortOrder ?? count + 1,
+            sortOrder: sortOrder ?? nextOrder,
             isActive: true,
           },
         });
@@ -106,25 +169,142 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // -------------------------------------------------------------------------
+    // 2. TEMPLATE (Checklist Templates): Create or Update
+    // -------------------------------------------------------------------------
     if (entity === "TEMPLATE") {
-      const { id, title, targetTimeStr, isActive } = body as {
-        id: string;
-        title?: string;
+      const {
+        id,
+        title,
+        description,
+        category,
+        targetTimeStr,
+        allowMultipleRounds,
+        sortOrder,
+        isActive,
+        subItems,
+      } = body as {
+        id?: string;
+        title: string;
+        description?: string | null;
+        category?: TaskCategory;
         targetTimeStr?: string | null;
+        allowMultipleRounds?: boolean;
+        sortOrder?: number;
         isActive?: boolean;
+        subItems?: { label: string; departmentId?: string | null }[];
       };
 
-      const updated = await prisma.checklistTemplate.update({
-        where: { id },
-        data: {
-          ...(title ? { title: title.trim() } : {}),
-          ...(targetTimeStr !== undefined ? { targetTimeStr: targetTimeStr?.trim() || null } : {}),
-          ...(isActive !== undefined ? { isActive } : {}),
-        },
-      });
-      return NextResponse.json({ template: updated });
+      if (!title?.trim()) {
+        return NextResponse.json({ error: "กรุณาระบุชื่อแม่แบบงาน" }, { status: 400 });
+      }
+
+      if (id) {
+        const updated = await prisma.checklistTemplate.update({
+          where: { id },
+          data: {
+            title: title.trim(),
+            ...(description !== undefined ? { description: description?.trim() || null } : {}),
+            ...(category && Object.values(TaskCategory).includes(category) ? { category } : {}),
+            ...(targetTimeStr !== undefined ? { targetTimeStr: targetTimeStr?.trim() || null } : {}),
+            ...(allowMultipleRounds !== undefined ? { allowMultipleRounds } : {}),
+            ...(sortOrder !== undefined ? { sortOrder: Number(sortOrder) } : {}),
+            ...(isActive !== undefined ? { isActive } : {}),
+          },
+        });
+        return NextResponse.json({ template: updated });
+      } else {
+        const maxOrder = await prisma.checklistTemplate.aggregate({
+          _max: { sortOrder: true },
+        });
+        const nextOrder = (maxOrder._max.sortOrder ?? 0) + 1;
+        const cat =
+          category && Object.values(TaskCategory).includes(category)
+            ? category
+            : TaskCategory.MORNING;
+
+        const validSubs = (subItems ?? []).filter((s) => s.label?.trim());
+        const created = await prisma.checklistTemplate.create({
+          data: {
+            code: `T_CUSTOM_${Date.now()}`,
+            title: title.trim(),
+            description: description?.trim() || null,
+            category: cat,
+            inputType: InputType.STANDARD,
+            targetTimeStr: targetTimeStr?.trim() || null,
+            allowMultipleRounds: Boolean(allowMultipleRounds) || cat === TaskCategory.INTRADAY,
+            sortOrder: sortOrder ?? nextOrder,
+            isActive: true,
+            subItems: {
+              create:
+                validSubs.length > 0
+                  ? validSubs.map((s, idx) => ({
+                      label: s.label.trim(),
+                      departmentId: s.departmentId || null,
+                      sortOrder: idx + 1,
+                    }))
+                  : [
+                      {
+                        label: title.trim(),
+                        departmentId: null,
+                        sortOrder: 1,
+                      },
+                    ],
+            },
+          },
+          include: { subItems: true },
+        });
+        return NextResponse.json({ template: created });
+      }
     }
 
+    // -------------------------------------------------------------------------
+    // 3. SUBITEM (Checklist Points / Sub-items): Create or Update
+    // -------------------------------------------------------------------------
+    if (entity === "SUBITEM") {
+      const { id, templateId, label, departmentId } = body as {
+        id?: string;
+        templateId?: string;
+        label: string;
+        departmentId?: string | null;
+      };
+      if (!label?.trim()) {
+        return NextResponse.json({ error: "กรุณาระบุชื่อจุดที่จะทำ" }, { status: 400 });
+      }
+      if (id) {
+        const updated = await prisma.checklistTemplateSubItem.update({
+          where: { id },
+          data: {
+            label: label.trim(),
+            ...(departmentId !== undefined ? { departmentId: departmentId || null } : {}),
+          },
+          include: { department: { select: { id: true, name: true, color: true } } },
+        });
+        return NextResponse.json({ subItem: updated });
+      }
+      if (!templateId) {
+        return NextResponse.json({ error: "กรุณาระบุแม่แบบงาน" }, { status: 400 });
+      }
+      const maxSub = await prisma.checklistTemplateSubItem.aggregate({
+        where: { templateId },
+        _max: { sortOrder: true },
+      });
+      const created = await prisma.checklistTemplateSubItem.create({
+        data: {
+          templateId,
+          label: label.trim(),
+          departmentId: departmentId || null,
+          sortOrder: (maxSub._max.sortOrder ?? 0) + 1,
+          isActive: true,
+        },
+        include: { department: { select: { id: true, name: true, color: true } } },
+      });
+      return NextResponse.json({ subItem: created });
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. USER: Create or Update (Manager only)
+    // -------------------------------------------------------------------------
     if (entity === "USER") {
       if (!isManager(user)) {
         return NextResponse.json({ error: "เฉพาะผู้จัดการเท่านั้นที่จัดการผู้ใช้งานและสิทธิ์ได้" }, { status: 403 });
@@ -139,6 +319,10 @@ export async function POST(request: NextRequest) {
         departmentId?: string | null;
         isActive?: boolean;
       };
+
+      if (!name?.trim()) {
+        return NextResponse.json({ error: "กรุณาระบุชื่อผู้ใช้งาน" }, { status: 400 });
+      }
 
       if (id) {
         const updated = await prisma.user.update({
@@ -155,6 +339,12 @@ export async function POST(request: NextRequest) {
       } else {
         if (!employeeCode?.trim() || !pin?.trim()) {
           return NextResponse.json({ error: "กรุณาระบุรหัสพนักงานและรหัส PIN" }, { status: 400 });
+        }
+        const exists = await prisma.user.findUnique({
+          where: { employeeCode: employeeCode.trim().toUpperCase() },
+        });
+        if (exists) {
+          return NextResponse.json({ error: "รหัสพนักงานนี้มีอยู่ในระบบแล้ว" }, { status: 400 });
         }
         const created = await prisma.user.create({
           data: {
@@ -174,5 +364,122 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("POST /api/settings error:", err);
     return NextResponse.json({ error: "บันทึกการตั้งค่าไม่สำเร็จ" }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const user = await getSessionUser();
+    if (!user || !canInspect(user)) {
+      return NextResponse.json({ error: "ไม่มีสิทธิ์ลบข้อมูลตั้งค่า" }, { status: 403 });
+    }
+
+    const body = await request.json();
+    const { entity, id } = body as { entity: string; id: string };
+
+    if (!entity || !id) {
+      return NextResponse.json({ error: "ข้อมูลไม่ครบถ้วน" }, { status: 400 });
+    }
+
+    if (entity === "DEPARTMENT") {
+      const linkedPoints = await prisma.inspectionPoint.count({
+        where: { departmentId: id },
+      });
+      if (linkedPoints > 0) {
+        return NextResponse.json(
+          { error: `ไม่สามารถลบแผนกนี้ได้ เนื่องจากยังมีจุดตรวจอุณหภูมิผูกอยู่ ${linkedPoints} จุด` },
+          { status: 400 }
+        );
+      }
+
+      await prisma.user.updateMany({ where: { departmentId: id }, data: { departmentId: null } });
+      await prisma.checklistTemplateSubItem.updateMany({
+        where: { departmentId: id },
+        data: { departmentId: null },
+      });
+      await prisma.dailyTask.updateMany({ where: { departmentId: id }, data: { departmentId: null } });
+      await prisma.issue.updateMany({ where: { departmentId: id }, data: { departmentId: null } });
+
+      await prisma.department.delete({ where: { id } });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (entity === "POINT") {
+      await prisma.inspectionPoint.delete({ where: { id } });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (entity === "TEMPLATE") {
+      // Unlink existing daily tasks so historical/today tasks don't break on FK
+      await prisma.dailyTask.updateMany({
+        where: { templateId: id },
+        data: { templateId: null },
+      });
+      await prisma.checklistTemplate.delete({ where: { id } });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (entity === "SUBITEM") {
+      await prisma.checklistTemplateSubItem.delete({ where: { id } });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (entity === "USER") {
+      if (!isManager(user)) {
+        return NextResponse.json({ error: "เฉพาะผู้จัดการเท่านั้นที่ลบผู้ใช้งานได้" }, { status: 403 });
+      }
+      if (id === user.id) {
+        return NextResponse.json(
+          { error: "ไม่สามารถลบบัญชีที่กำลังใช้งานอยู่ได้" },
+          { status: 400 }
+        );
+      }
+
+      const target = await prisma.user.findUnique({ where: { id } });
+      if (!target) {
+        return NextResponse.json({ error: "ไม่พบผู้ใช้งานนี้" }, { status: 404 });
+      }
+
+      // Guard: never delete the last active MANAGER
+      if (target.roles.includes(RoleType.MANAGER)) {
+        const managerCount = await prisma.user.count({
+          where: { isActive: true, roles: { has: RoleType.MANAGER } },
+        });
+        if (managerCount <= 1) {
+          return NextResponse.json(
+            { error: "ต้องเหลือผู้จัดการในระบบอย่างน้อย 1 คน" },
+            { status: 400 }
+          );
+        }
+      }
+
+      // Safely reassign or nullify references to the current manager before deleting
+      await prisma.dailyRun.updateMany({ where: { dutyUserId: id }, data: { dutyUserId: user.id } });
+      await prisma.dailyRun.updateMany({ where: { actingDutyUserId: id }, data: { actingDutyUserId: null } });
+      await prisma.dailyTask.updateMany({ where: { assigneeId: id }, data: { assigneeId: null } });
+      await prisma.dailyTask.updateMany({ where: { staffSubmittedById: id }, data: { staffSubmittedById: null } });
+      await prisma.dailyTask.updateMany({ where: { inspectedById: id }, data: { inspectedById: null } });
+      await prisma.inspectionLog.updateMany({ where: { inspectorId: id }, data: { inspectorId: user.id } });
+      await prisma.temperatureReading.updateMany({ where: { recordedById: id }, data: { recordedById: user.id } });
+      await prisma.temperatureReading.updateMany({ where: { assigneeId: id }, data: { assigneeId: null } });
+      await prisma.issue.updateMany({ where: { reportedById: id }, data: { reportedById: user.id } });
+      await prisma.issue.updateMany({ where: { assigneeId: id }, data: { assigneeId: null } });
+      await prisma.issue.updateMany({ where: { closedById: id }, data: { closedById: user.id } });
+      await prisma.issueLog.updateMany({ where: { actorId: id }, data: { actorId: user.id } });
+      await prisma.handover.updateMany({ where: { fromUserId: id }, data: { fromUserId: user.id } });
+      await prisma.handover.updateMany({ where: { toUserId: id }, data: { toUserId: user.id } });
+      await prisma.safeCountLog.updateMany({ where: { managerId: id }, data: { managerId: user.id } });
+      await prisma.safeCountLog.updateMany({ where: { actingDutyUserId: id }, data: { actingDutyUserId: null } });
+      await prisma.notification.deleteMany({ where: { userId: id } });
+      await prisma.auditLog.updateMany({ where: { actorId: id }, data: { actorId: null } });
+
+      await prisma.user.delete({ where: { id } });
+      return NextResponse.json({ ok: true });
+    }
+
+    return NextResponse.json({ error: "Entity ไม่ถูกต้อง" }, { status: 400 });
+  } catch (err) {
+    console.error("DELETE /api/settings error:", err);
+    return NextResponse.json({ error: "ลบรายการไม่สำเร็จ" }, { status: 500 });
   }
 }

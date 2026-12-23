@@ -47,7 +47,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
     href: "/temperature",
     label: "อุณหภูมิ Meat",
     shortLabel: "อุณหภูมิ",
-    description: "บันทึกและตรวจซ้ำอุณหภูมิโต๊ะ Meat แยกรายโต๊ะ",
+    description: "บันทึกและตรวจซ้ำอุณหภูมิตู้ Meat แยกรายตู้",
     mobilePrimary: true,
   },
   {
@@ -80,7 +80,7 @@ export const NAV_ITEMS: NavItemConfig[] = [
     href: "/settings",
     label: "ตั้งค่าระบบ",
     shortLabel: "ตั้งค่า",
-    description: "จัดการโต๊ะ Meat แม่แบบงาน เวลาเป้าหมาย และผู้ใช้งาน",
+    description: "จัดการตู้ Meat แม่แบบงาน เวลาเป้าหมาย และผู้ใช้งาน",
     mobilePrimary: false,
     allowedRoles: ["DUTY", "MANAGER"],
   },

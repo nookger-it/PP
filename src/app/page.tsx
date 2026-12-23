@@ -15,6 +15,7 @@ import {
   ArrowRight,
   PlusCircle,
   Shield,
+  CalendarPlus,
 } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { formatThaiDate, formatThaiTime } from "@/lib/date";
@@ -335,6 +336,30 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* Empty-day Callout Banner when user hasn't picked today's schedule yet */}
+      {!loading &&
+        data &&
+        data.kpis.morningTotal === 0 &&
+        data.intradayRounds.length === 0 && (
+          <div className="bg-gradient-to-r from-teal-700 to-teal-800 text-white rounded-2xl p-4 md:p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="font-bold text-base flex items-center gap-2">
+                <CalendarPlus className="w-5 h-5" />
+                ยังไม่ได้เลือกสร้างตารางงานวันนี้ ({formatThaiDate(data.run.runDate)})
+              </div>
+              <p className="text-xs md:text-sm text-teal-100">
+                เข้าไปติ๊กเลือกเฉพาะงานที่ต้องทำวันนี้ (หรือคัดลอกโครงสร้างจากวันก่อนหน้า) ได้ที่หน้า Checklist
+              </p>
+            </div>
+            <Link
+              href="/checklist?setup=1"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white text-teal-800 font-bold text-sm hover:bg-teal-50 shrink-0 shadow-xs"
+            >
+              เลือกสร้างตารางวันนี้ <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        )}
+
       {/* Section 7.2 KPI Summary Cards
           Adaptive Grid: Mobile 2 cols (2x3) | Tablet 3 cols (3x2) | PC 6 cols (1 row Bento) */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5 md:gap-3.5">
@@ -374,7 +399,7 @@ export default function DashboardPage() {
           <div className="text-2xl md:text-3xl font-bold text-slate-900">
             {kpis ? `${kpis.tempChecked}/${kpis.tempTotal}` : "-"}
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">โต๊ะ Meat วันนี้</p>
+          <p className="text-[11px] text-slate-400 mt-1">ตู้ Meat วันนี้</p>
         </Link>
 
         <Link
