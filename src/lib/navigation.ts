@@ -7,7 +7,8 @@ export type NavItemId =
   | "issues"
   | "handover"
   | "safe-count"
-  | "settings";
+  | "settings"
+  | "admin";
 
 export type NavItemConfig = {
   id: NavItemId;
@@ -80,9 +81,18 @@ export const NAV_ITEMS: NavItemConfig[] = [
     href: "/settings",
     label: "ตั้งค่าระบบ",
     shortLabel: "ตั้งค่า",
-    description: "จัดการตู้ Meat แม่แบบงาน เวลาเป้าหมาย และผู้ใช้งาน",
+    description: "จัดการแผนก ตู้ Meat แม่แบบงาน เวลาเป้าหมาย และผู้ใช้งาน",
     mobilePrimary: false,
     allowedRoles: ["DUTY", "MANAGER"],
+  },
+  {
+    id: "admin",
+    href: "/admin",
+    label: "ศูนย์แอดมิน & ล้างประวัติ",
+    shortLabel: "แอดมิน",
+    description: "จัดการทุกการตั้งค่า ตรวจสอบ Audit Log และลบประวัติที่ทำผิด/ทดสอบ",
+    mobilePrimary: false,
+    allowedRoles: ["MANAGER"],
   },
 ];
 

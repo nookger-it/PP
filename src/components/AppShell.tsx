@@ -11,6 +11,7 @@ import {
   ArrowLeftRight,
   Lock,
   Settings,
+  ShieldCheck,
   Menu,
   X,
   Bell,
@@ -46,6 +47,7 @@ const ICON_MAP: Record<NavItemId, React.ComponentType<{ className?: string }>> =
   handover: ArrowLeftRight,
   "safe-count": Lock,
   settings: Settings,
+  admin: ShieldCheck,
 };
 
 export function AppShell({ children }: { children: React.ReactNode }) {
